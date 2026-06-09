@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cérebro Speedrun 3D - Pódio Completo</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #ffffff;
+            user-select: none;
+            transition: background-color 2s ease;
+        }
+        #canvas3d {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        #interface {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            box-sizing: border-box;
+            padding: 20px;
+        }
+        
+        /* HUD DE VELOCIDADE */
+        .hud-container {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+            transition: opacity 1s ease;
+        }
+        .hud-box {
+            font-size: 16px;
+            font-weight: bold;
+            color: #222;
+            background: rgba(255,255,255,0.9);
+            padding: 8px 18px;
+            border-radius: 30px;
+            border: 3px solid #222222;
+            box-shadow: 0 4px 0px #222;
+        }
+        #cronometro { color: #ff477e; }
+        
+        /* BALÃO DE FALA */
+        .balao-fala {
+            position: relative;
+            background: #ffffff;
+            border: 4px solid #222222;
+            border-radius: 20px;
+            padding: 20px;
+            max-width: 360px;
+            width: 85%;
+            text-align: center;
+            box-shadow: 0 10px 0px rgba(0,0,0,0.05);
+            pointer-events: auto;
+            margin-top: 25px;
+            animation: surgirBalao 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards, 
+                      flutuarBalao 3s ease-in-out infinite alternate;
+            transition: opacity 1s ease;
+        }
+        .balao-fala::after {
+            content: ''; position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+            border-width: 20px 20px 0; border-style: solid; border-color: #ffffff transparent; display: block; width: 0; z-index: 2;
+        }
+        .balao-fala::before {
+            content: ''; position: absolute; bottom: -26px; left: 50%; transform: translateX(-50%);
+            border-width: 22px 22px 0; border-style: solid; border-color: #222222 transparent; display: block; width: 0; z-index: 1;
+        }
+
+        h2 { margin: 0 0 15px 0; color: #222; font-size: 19px; font-weight: 700; line-height: 1.4; min-height: 50px; }
+        .input-container { display: flex; gap: 10px; justify-content: center; opacity: 0; transition: opacity 0.2s ease; }
+        .input-container.visivel { opacity: 1; }
+        .input-resposta { border: 3px solid #222222; border-radius: 12px; padding: 8px 12px; font-size: 16px; font-weight: 600; width: 55%; outline: none; background: #fafafa; }
+        
+        .btn-enviar { background: #222222; color: white; border: none; border-radius: 12px; padding: 8px 15px; font-size: 15px; font-weight: bold; cursor: pointer; transition: all 0.2s; }
+        .btn-enviar:hover { background: #ff477e; transform: scale(1.05); }
+
+        /* TELA DE VITÓRIA / REGISTO COM ROLAGEM */
+        #winScreen {
+            display: none;
+            pointer-events: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 25px;
+            box-shadow: 0 12px 0px #111;
+            text-align: center;
+            max-width: 450px;
+            width: 90%;
+            border: 4px solid #222;
+            margin-top: 20px;
+            max-height: 80vh; 
+            overflow-y: auto; 
+            box-sizing: border-box;
+            animation: surgirBalao 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        #winScreen::-webkit-scrollbar { width: 8px; }
+        #winScreen::-webkit-scrollbar-track { background: #f1f2f6; border-radius: 10px; }
+        #winScreen::-webkit-scrollbar-thumb { background: #222; border-radius: 10px; }
+
+        .registro-box {
+            background: #f1f2f6; border: 3px dashed #222; border-radius: 15px; padding: 15px; margin: 15px 0; display: flex; flex-direction: column; align-items: center; gap: 10px;
+        }
+        .avatar-preview {
+            width: 80px; height: 80px; border-radius: 50%; border: 3px solid #222; background: #ddd; display: flex; align-items: center; justify-content: center; font-size: 35px; overflow: hidden; background-size: cover; background-position: center; position: relative;
+        }
+
+        #cameraContainer { display: none; flex-direction: column; align-items: center; gap: 10px; width: 100%; margin-top: 5px; }
+        #videoFeed { width: 100%; max-width: 220px; border: 3px solid #222; border-radius: 12px; transform: scaleX(-1); }
+        .btn-camera { background: #2ed573; color: white; font-size: 12px; padding: 6px 12px; border-radius: 8px; border: 2px solid #222; font-weight: bold; cursor: pointer; }
+        .btn-abrir-cam { background: #3498db; color: white; font-size: 12px; padding: 5px 10px; border-radius: 6px; border: 2px solid #222; font-weight: bold; cursor: pointer; }
+
+        /* DESIGN DO PÓDIO COMPLETO COM ROLAGEM ↕️ */
+        .podio-container { 
+            background: #f8f9fa; 
+            border: 3px solid #222; 
+            border-radius: 15px; 
+            padding: 12px; 
+            margin: 15px 0; 
+            text-align: left; 
+            max-height: 250px; 
+            overflow-y: auto;
+        }
+        
+        .podio-linha { 
+            display: flex; 
+            align-items: center; 
+            justify-content: space-between; 
+            font-size: 16px; 
+            font-weight: bold; 
+            padding: 10px 0; 
+            border-bottom: 2px dashed #ccc; 
+            color: #444; 
+        }
+        .podio-linha:last-child { border-bottom: none; }
+        .podio-perfil { display: flex; align-items: center; gap: 12px; }
+        .podio-foto { 
+            width: 38px; 
+            height: 38px; 
+            border-radius: 50%; 
+            border: 2px solid #222; 
+            background-size: cover; 
+            background-position: center; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 20px; 
+            overflow: hidden;
+            flex-shrink: 0; /* Impede a foto de ser esmagada */
+        }
+        
+        /* Estilos especiais apenas para os 3 primeiros */
+        .podio-linha:nth-child(1) .podio-foto { border-color: #d4af37; background: #fffaf0; }
+        .podio-linha:nth-child(2) .podio-foto { border-color: #a6a6a6; background: #fafafa; }
+        .podio-linha:nth-child(3) .podio-foto { border-color: #cd7f32; background: #fff5ee; }
+        
+        .ouro { color: #d4af37; } .prata { color: #a6a6a6; } .bronze { color: #cd7f32; }
+        .podio-pos { font-size: 18px; font-weight: 800; color: #666; width: 30px; text-align: center; }
+
+        .esmaecer { background-color: #111116 !important; }
+
+        @keyframes surgirBalao { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        @keyframes flutuarBalao { 0% { transform: translateY(0px); } 100% { transform: translateY(-8px); } }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="canvas3d"></div>
+
+<div id="interface">
+    <div id="topSection" style="display: flex; flex-direction: column; align-items: center; width: 100%;">
+        <div class="hud-container" id="hudMesa">
+            <div class="hud-box" id="hudProgresso">Acertos: 0 / 5</div>
+            <div class="hud-box" id="cronometro">Tempo: 0.00s</div>
+        </div>
+        
+        <div class="balao-fala" id="quizBox">
+            <h2 id="perguntaTexto">A modelar pódio infinito...</h2>
+            <div class="input-container" id="inputBox">
+                <input type="text" id="respostaInput" class="input-resposta" placeholder="Resposta..." autocomplete="off">
+                <button class="btn-enviar" onclick="enviarResposta()">Ir</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="winScreen">
+        <h1 style="color: #ff477e; margin: 0; font-size: 26px;">⚡ RUN CONCLUÍDA!</h1>
+        <p style="font-size: 15px; color: #555; margin: 5px 0;">O teu tempo: <span id="tempoFinal" style="font-weight:bold; color:#222;">0.00s</span></p>
+        
+        <div class="registro-box" id="formularioRegistro">
+            <span style="font-weight: bold; font-size: 13px; color:#333;">Configura o teu Perfil:</span>
+            <div style="display: flex; gap: 15px; align-items: center; width: 100%; justify-content: center; flex-wrap: wrap;">
+                <div class="avatar-preview" id="fotoPreview">🧠</div>
+                <div style="display: flex; flex-direction: column; gap: 6px; text-align: left;">
+                    <input type="text" id="nomeJogador" style="padding: 6px; border: 2px solid #222; border-radius: 8px; font-weight: bold; width: 150px;" placeholder="Teu Nome..." maxlength="12">
+                    <button class="btn-abrir-cam" id="btnAtivarCam" onclick="iniciarCamara()">Tirar Foto 📸</button>
+                    <input type="file" id="uploadFoto" accept="image/*" style="font-size: 11px; width: 160px;">
+                </div>
+            </div>
+
+            <div id="cameraContainer">
+                <video id="videoFeed" autoplay playsinline></video>
+                <button class="btn-camera" onclick="capturarFoto()">Capturar Agora ⚡</button>
+            </div>
+
+            <button class="btn-enviar" style="background: #ff477e; width: 90%; padding: 7px; margin-top: 5px;" onclick="salvarDadosFinais()">Salvar no Pódio 💾</button>
+        </div>
+
+        <h3 style="margin: 15px 0 5px 0; font-size: 20px;">🏆 PÓDIO GERAL</h3>
+        
+        <div class="podio-container" id="listaPodioCompleto">
+            </div>
+        
+        <button class="btn-enviar" style="background:#2ed573; padding:10px 25px; font-size:16px; width: 100%; margin-top: 15px;" onclick="reiniciarJogo()">Jogar de Novo 🔄</button>
+    </div>
+    
+    <div></div>
+</div>
+
+<script>
+let acertosSeguidos = 0;
+const metaAcertos = 5; 
+let respostaCorretaAtual = "";
+let textoParaAnimar = "";
+let letraIndex = 0;
+let digitoInterval;
+
+let tempoInicio;
+let cronometroInterval;
+let tempoFinalGeral = 0;
+let imagemBase64Defeito = "🧠"; 
+let streamCamara = null;
+let audioCtx = null;
+
+// Pódio com múltiplos registros
+let podioRecordes = JSON.parse(localStorage.getItem("brainSpeedrunPodioV3")) || [];
+
+let scene, camera, renderer, brainGroup;
+let hEsquerdo, hDireito, cerebelo, tronco;
+let matBrain, matCerebelo, originalColor = 0xffe0e6; 
+
+let mouse = { x: 0, y: 0 };
+let targetRotation = { x: 0, y: 0 };
+let estadoJogo = "jogando"; 
+let raivaTimer = 0;
+let explosaoProgresso = 0;
+
+function inicializarAudio() {
+    if (!audioCtx) {
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch(e) { console.log("Áudio desativado."); }
+    }
+}
+
+function tocarSomAcerto() {
+    inicializarAudio(); if(!audioCtx) return;
+    let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain();
+    osc.type = "sine"; osc.frequency.setValueAtTime(587.33, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.1);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+}
+
+function tocarSomErro() {
+    inicializarAudio(); if(!audioCtx) return;
+    let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain();
+    osc.type = "sawtooth"; osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+    osc.frequency.linearRampToValueAtTime(90, audioCtx.currentTime + 0.35);
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+}
+
+function tocarSomVitoria() {
+    inicializarAudio(); if(!audioCtx) return;
+    let notas = [523.25, 659.25, 783.99, 1046.50]; let tempos = [0, 0.1, 0.2, 0.35];
+    notas.forEach((nota, i) => {
+        let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain();
+        osc.type = "triangle"; osc.frequency.setValueAtTime(nota, audioCtx.currentTime + tempos[i]);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime + tempos[i]);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + tempos[i] + 0.4);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + tempos[i]); osc.stop(audioCtx.currentTime + tempos[i] + 0.45);
+    });
+}
+
+function init3D() {
+    try {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffffff);
+
+        camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 6.5);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas3d').appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+        let light1 = new THREE.DirectionalLight(0xffffff, 0.85);
+        light1.position.set(5, 6, 5);
+        scene.add(light1);
+
+        let light2 = new THREE.DirectionalLight(0x94b4ff, 0.4); 
+        light2.position.set(-6, -2, -1);
+        scene.add(light2);
+
+        brainGroup = new THREE.Group();
+        
+        matBrain = new THREE.MeshStandardMaterial({ 
+            color: originalColor, 
+            roughness: 0.45, 
+            metalness: 0.05,
+            flatShading: true 
+        });
+
+        matCerebelo = new THREE.MeshStandardMaterial({
+            color: 0xe65565, 
+            roughness: 0.4,
+            metalness: 0.05,
+            flatShading: true
+        });
+
+        hEsquerdo = new THREE.Group();
+        let e1 = new THREE.Mesh(new THREE.SphereGeometry(0.78, 12, 10), matBrain); e1.scale.set(1.4, 1.0, 1.4);
+        let e2 = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), matBrain); e2.position.set(0.15, 0.35, 0.35);
+        let e3 = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), matBrain); e3.position.set(-0.25, -0.15, 0.4);
+        let eTraseiraE = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), matBrain); eTraseiraE.position.set(-0.35, 0.1, -0.5); eTraseiraE.scale.set(1.1, 1.1, 1.3);
+        let e4 = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), matBrain); e4.position.set(0.25, -0.1, -0.25);
+        hEsquerdo.add(e1, e2, e3, eTraseiraE, e4); hEsquerdo.position.x = -0.45;
+
+        hDireito = new THREE.Group();
+        let d1 = new THREE.Mesh(new THREE.SphereGeometry(0.78, 12, 10), matBrain); d1.scale.set(1.4, 1.0, 1.4);
+        let d2 = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), matBrain); d2.position.set(-0.15, 0.35, 0.35);
+        let d3 = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 8), matBrain); d3.position.set(0.25, -0.15, 0.4);
+        let eTraseiraD = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), matBrain); eTraseiraD.position.set(0.35, 0.1, -0.5); eTraseiraD.scale.set(1.1, 1.1, 1.3);
+        let d4 = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), matBrain); d4.position.set(-0.25, -0.1, -0.25);
+        hDireito.add(d1, d2, d3, eTraseiraD, d4); hDireito.position.x = 0.45;
+
+        cerebelo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), matCerebelo);
+        cerebelo.scale.set(1.3, 0.75, 1.3); cerebelo.position.set(0, -0.65, -0.45);
+
+        let troncoGeo = new THREE.CylinderGeometry(0.14, 0.1, 0.8, 8);
+        tronco = new THREE.Mesh(troncoGeo, new THREE.MeshStandardMaterial({ color: 0xd4808a, flatShading: true, roughness: 0.6 }));
+        tronco.position.set(0, -0.9, -0.25); tronco.rotation.x = 0.15;
+
+        brainGroup.add(hEsquerdo, hDireito, cerebelo, tronco);
+        brainGroup.position.set(0, 0, 0); 
+        scene.add(brainGroup);
+
+        document.getElementById('uploadFoto').addEventListener('change', carregarFotoPerfil);
+
+        window.addEventListener('mousemove', (e) => {
+            if(estadoJogo === "jogando") {
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                targetRotation.y = mouse.x * 0.7;
+                targetRotation.x = -mouse.y * 0.4;
+            }
+        });
+
+        document.getElementById('respostaInput').addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') enviarResposta();
+        });
+
+        window.addEventListener('resize', onWindowResize);
+        mostrarPodioCompleto();
+        animate();
+        gerarPerguntaAleatoria();
+    } catch(err) {
+        document.getElementById('perguntaTexto').innerText = "Erro ao carregar o modelo 3D.";
+        console.error(err);
+    }
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    if (brainGroup) {
+        if (estadoJogo === "jogando") {
+            brainGroup.rotation.y += (targetRotation.y - brainGroup.rotation.y) * 0.08;
+            brainGroup.rotation.x += (targetRotation.x - brainGroup.rotation.x) * 0.08;
+            brainGroup.position.y = Math.sin(Date.now() * 0.002) * 0.05;
+            
+            if (raivaTimer > 0) {
+                raivaTimer -= 0.03;
+                brainGroup.position.x = (Math.random() - 0.5) * 0.12;
+                brainGroup.position.y += (Math.random() - 0.5) * 0.12;
+                matBrain.color.setRGB(1, 0.3, 0.3); 
+            } else {
+                brainGroup.position.x += (0 - brainGroup.position.x) * 0.1;
+                matBrain.color.setHex(originalColor);
+            }
+        } 
+        else if (estadoJogo === "vitoria") {
+            explosaoProgresso += 0.04;
+            hEsquerdo.position.x = -0.45 - (explosaoProgresso * 3.5);
+            hEsquerdo.position.y = (explosaoProgresso * 1.5);
+            hEsquerdo.rotation.z -= 0.07;
+            hDireito.position.x = 0.45 + (explosaoProgresso * 3.5);
+            hDireito.position.y = (explosaoProgresso * 1.5);
+            hDireito.rotation.z += 0.07;
+            cerebelo.position.y = -0.65 - (explosaoProgresso * 3);
+            tronco.position.y = -0.9 - (explosaoProgresso * 4);
+            brainGroup.rotation.y += 0.04;
+            let c = scene.background;
+            if(c.r > 0.07) { c.r -= 0.01; c.g -= 0.01; c.b -= 0.01; }
+        }
+    }
+    if (renderer && scene && camera) renderer.render(scene, camera);
+}
+
+function iniciarCronometro() {
+    tempoInicio = performance.now();
+    cronometroInterval = setInterval(() => {
+        let tempoPassado = (performance.now() - tempoInicio) / 1000;
+        document.getElementById('cronometro').innerText = `Tempo: ${tempoPassado.toFixed(2)}s`;
+    }, 10);
+}
+
+function pararCronometro() {
+    clearInterval(cronometroInterval);
+    tempoFinalGeral = (performance.now() - tempoInicio) / 1000;
+    return tempoFinalGeral.toFixed(2);
+}
+
+function dispararVitoria() {
+    let tempoFinal = pararCronometro();
+    tempoFinalGeral = parseFloat(tempoFinal);
+    document.getElementById('tempoFinal').innerText = `${tempoFinal}s`;
+
+    estadoJogo = "vitoria";
+    explosaoProgresso = 0;
+    document.body.classList.add('esmaecer'); 
+    document.getElementById('topSection').style.opacity = '0'; 
+
+    tocarSomVitoria();
+
+    setTimeout(() => {
+        document.getElementById('formularioRegistro').style.display = 'flex';
+        document.getElementById('winScreen').style.display = 'block';
+        document.getElementById('winScreen').scrollTop = 0;
+    }, 1500);
+}
+
+function gerarPerguntaAleatoria() {
+    if (acertosSeguidos === 1 && !cronometroInterval) iniciarCronometro();
+    if (acertosSeguidos >= metaAcertos) { dispararVitoria(); return; }
+
+    document.getElementById('hudProgresso').innerText = `Acertos: ${acertosSeguidos} / ${metaAcertos}`;
+    const el = document.getElementById('quizBox');
+    el.style.animation = 'none'; el.offsetHeight; 
+    el.style.animation = 'surgirBalao 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards, flutuarBalao 3s ease-in-out infinite alternate';
+
+    const tipo = Math.floor(Math.random() * 3);
+    let perguntaTexto = "";
+
+    if (tipo === 0) {
+        let n1 = Math.floor(Math.random() * 30) + 1, n2 = Math.floor(Math.random() * 30) + 1;
+        let op = Math.random() > 0.5 ? "+" : "-";
+        perguntaTexto = `Quanto é ${n1} ${op} ${n2}?`;
+        respostaCorretaAtual = op === "+" ? (n1 + n2).toString() : (n1 - n2).toString();
+    } else if (tipo === 1) {
+        let n1 = Math.floor(Math.random() * 9) + 2, n2 = Math.floor(Math.random() * 9) + 2;
+        perguntaTexto = `Quanto é ${n1} x ${n2}?`;
+        respostaCorretaAtual = (n1 * n2).toString();
+    } else if (tipo === 2) {
+        let inicio = Math.floor(Math.random() * 5) + 1, pulo = Math.floor(Math.random() * 4) + 2;
+        let s1 = inicio, s2 = s1 + pulo, s3 = s2 + pulo;
+        perguntaTexto = `Qual o número seguinte: ${s1}, ${s2}, ${s3}, ...?`;
+        respostaCorretaAtual = (s3 + pulo).toString();
+    }
+
+    document.getElementById('inputBox').classList.remove('visivel');
+    textoParaAnimar = perguntaTexto; letraIndex = 0;
+    document.getElementById('perguntaTexto').innerText = "";
+    clearInterval(digitoInterval);
+    digitoInterval = setInterval(animarLetras, 30);
+}
+
+function animarLetras() {
+    if (letraIndex < textoParaAnimar.length) {
+        document.getElementById('perguntaTexto').innerText += textoParaAnimar.charAt(letraIndex);
+        letraIndex++;
+    } else {
+        clearInterval(digitoInterval);
+        document.getElementById('inputBox').classList.add('visivel');
+        const input = document.getElementById('respostaInput');
+        input.value = ''; input.focus();
+    }
+}
+
+function enviarResposta() {
+    const input = document.getElementById('respostaInput');
+    const textoDigitado = input.value.trim().toLowerCase();
+
+    // CHEAT CODE
+    if (textoDigitado === "win") {
+        acertosSeguidos = metaAcertos;
+        document.getElementById('hudProgresso').innerText = `Acertos: ${metaAcertos} / ${metaAcertos}`;
+        if (!cronometroInterval) iniciarCronometro();
+        dispararVitoria();
+        input.value = '';
+        return;
+    }
+
+    if (textoDigitado === respostaCorretaAtual) {
+        acertosSeguidos++;
+        tocarSomAcerto();
+        gerarPerguntaAleatoria();
+    } else {
+        raivaTimer = 1.2; 
+        tocarSomErro();
+        alert(`Errado! Era ${respostaCorretaAtual}. Cérebro Poligonal detestou isso!`);
+        acertosSeguidos = 0;
+        clearInterval(cronometroInterval); cronometroInterval = null;
+        document.getElementById('cronometro').innerText = `Tempo: 0.00s`;
+        gerarPerguntaAleatoria();
+    }
+}
+
+async function iniciarCamara() {
+    const container = document.getElementById('cameraContainer');
+    const video = document.getElementById('videoFeed');
+    try {
+        streamCamara = await navigator.mediaDevices.getUserMedia({ video: { width: 300, height: 300 }, audio: false });
+        video.srcObject = streamCamara; container.style.display = 'flex';
+        document.getElementById('btnAtivarCam').style.display = 'none';
+        setTimeout(() => { document.getElementById('winScreen').scrollTop = document.getElementById('winScreen').scrollHeight; }, 100);
+    } catch (err) { alert("Câmara indisponível."); }
+}
+
+function capturarFoto() {
+    const video = document.getElementById('videoFeed');
+    const canvasTemp = document.createElement('canvas');
+    canvasTemp.width = 150; canvasTemp.height = 150;
+    const ctx = canvasTemp.getContext('2d');
+    ctx.translate(150, 0); ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, 150, 150);
+    imagemBase64Defeito = canvasTemp.toDataURL('image/jpeg');
+    const preview = document.getElementById('fotoPreview');
+    preview.innerText = ""; preview.style.backgroundImage = `url('${imagemBase64Defeito}')`;
+    fecharCamara();
+}
+
+function fecharCamara() {
+    if (streamCamara) { streamCamara.getTracks().forEach(track => track.stop()); streamCamara = null; }
+    document.getElementById('cameraContainer').style.display = 'none';
+    document.getElementById('btnAtivarCam').style.display = 'inline-block';
+}
+
+function carregarFotoPerfil(e) {
+    fecharCamara();
+    const ficheiro = e.target.files[0];
+    if (ficheiro) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            imagemBase64Defeito = event.target.result;
+            const preview = document.getElementById('fotoPreview');
+            preview.innerText = ""; preview.style.backgroundImage = `url('${imagemBase64Defeito}')`;
+        };
+        reader.readAsDataURL(ficheiro);
+    }
+}
+
+function salvarDadosFinais() {
+    fecharCamara();
+    let nomeInput = document.getElementById('nomeJogador').value.trim();
+    if (!nomeInput) nomeInput = "Jogador 🧠";
+    let novaEntrada = { nome: nomeInput, tempo: tempoFinalGeral, foto: imagemBase64Defeito };
+    podioRecordes.push(novaEntrada);
+    podioRecordes.sort((a, b) => a.tempo - b.tempo);
+    
+    localStorage.setItem("brainSpeedrunPodioV3", JSON.stringify(podioRecordes));
+    document.getElementById('formularioRegistro').style.display = 'none';
+    mostrarPodioCompleto();
+}
+
+// RENDERIZA O PÓDIO GERAL COM TODOS OS JOGADORES ↕️
+function mostrarPodioCompleto() {
+    const container = document.getElementById('listaPodioCompleto');
+    container.innerHTML = ""; // Limpa a lista atual
+
+    if (podioRecordes.length === 0) {
+        container.innerHTML = "<p style='text-align:center; color:#888;'>Nenhum registro ainda.</p>";
+        return;
+    }
+
+    // Cria uma linha para cada jogador
+    podioRecordes.forEach((registro, i) => {
+        const posicao = i + 1;
+        let medalha = "";
+        let classeCor = "";
+        
+        // Define ícones para os 3 primeiros e número para os restantes
+        if (posicao === 1) { medalha = "🥇"; classeCor = "ouro"; }
+        else if (posicao === 2) { medalha = "🥈"; classeCor = "prata"; }
+        else if (posicao === 3) { medalha = "🥉"; classeCor = "bronze"; }
+        else { medalha = `${posicao}.`; classeCor = ""; }
+
+        // Cria a estrutura HTML da linha
+        const linha = document.createElement('div');
+        linha.className = `podio-linha ${classeCor}`;
+
+        const perfil = document.createElement('div');
+        perfil.className = 'podio-perfil';
+
+        const foto = document.createElement('div');
+        foto.className = 'podio-foto';
+        
+        // Exibe a foto Base64 (upload/câmara) ou o emoji padrão
+        if (registro.foto.startsWith("data:image")) {
+            foto.style.backgroundImage = `url('${registro.foto}')`;
+        } else {
+            foto.innerText = registro.foto;
+        }
+        foto.title = `${registro.nome} - Posição ${posicao}`;
+
+        const nome = document.createElement('span');
+        nome.style.flexShrink = "1";
+        nome.style.overflow = "hidden";
+        nome.style.textOverflow = "ellipsis";
+        nome.style.whiteSpace = "nowrap";
+        nome.style.maxWidth = "160px";
+        nome.innerText = registro.nome;
+
+        const posDisplay = document.createElement('span');
+        posDisplay.className = 'podio-pos';
+        posDisplay.innerText = medalha;
+
+        perfil.appendChild(posDisplay);
+        perfil.appendChild(foto);
+        perfil.appendChild(nome);
+
+        const tempo = document.createElement('span');
+        tempo.className = 'podio-tempo';
+        tempo.innerText = `${registro.tempo.toFixed(2)}s`;
+        tempo.style.flexShrink = "0";
+
+        linha.appendChild(perfil);
+        linha.appendChild(tempo);
+        container.appendChild(linha);
+    });
+}
+
+function reiniciarJogo() {
+    fecharCamara();
+    hEsquerdo.position.set(-0.45, 0, 0); hEsquerdo.rotation.set(0, 0, 0);
+    hDireito.position.set(0.45, 0, 0); hDireito.rotation.set(0, 0, 0);
+    cerebelo.position.set(0, -0.65, -0.45);
+    tronco.position.set(0, -0.9, -0.25);
+    scene.background.setHex(0xffffff);
+    document.body.classList.remove('esmaecer');
+    document.getElementById('topSection').style.opacity = '1';
+    document.getElementById('nomeJogador').value = "";
+    document.getElementById('uploadFoto').value = "";
+    document.getElementById('fotoPreview').innerText = "🧠";
+    document.getElementById('fotoPreview').style.backgroundImage = "none";
+    imagemBase64Defeito = "🧠";
+    estadoJogo = "jogando"; acertosSeguidos = 0;
+    clearInterval(cronometroInterval); cronometroInterval = null;
+    document.getElementById('cronometro').innerText = `Tempo: 0.00s`;
+    document.getElementById('winScreen').style.display = 'none';
+    document.getElementById('formularioRegistro').style.display = 'flex';
+    gerarPerguntaAleatoria();
+}
+
+window.onload = () => { init3D(); };
+function onWindowResize() {
+    if (camera && renderer) {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+}
+</script>
+</body>
+</html>
